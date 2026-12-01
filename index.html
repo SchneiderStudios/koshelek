@@ -150,7 +150,7 @@ let S={acc:ls.get('w.acc',2),mode:ls.get('w.mode','month'),y:0,m:0,view:'overvie
 {const d=new Date();S.y=d.getFullYear();S.m=d.getMonth();}
 
 // derived
-let CATS={},ACCS={},TX=[];
+let CATS={},ACCS={},TX=[],RECS=[];
 function rebuild(){
   CATS={};
   H.cats.forEach(c=>CATS[c.id]={...c});
@@ -160,6 +160,9 @@ function rebuild(){
   const tops=Object.values(CATS).filter(c=>!c.parent).sort((a,b)=>a.type-b.type||a.order-b.order||a.id-b.id);
   tops.forEach((c,i)=>c.color=c.color||PAL[i%PAL.length]);
   Object.values(CATS).forEach(c=>{if(c.parent&&CATS[c.parent])c.color=CATS[c.parent].color; if(!c.color)c.color='#868e96'});
+  RECS=[];
+  for(const r of H.recurring){const o=docs.get('r-'+r.id);if(o&&o.deleted)continue;RECS.push({...r,...(o||{}),id:r.id})}
+  for(const [id,d] of docs) if(id.startsWith('r-')&&!d.deleted&&!H.recurring.some(r=>'r-'+r.id===id)) RECS.push({...d,id:+id.slice(2)});
   const tx=[];
   for(const t of H.tx){
     const o=docs.get('o-'+t[0]);
@@ -280,13 +283,13 @@ function renderMore(){
   const kids=id=>Object.values(CATS).filter(c=>c.parent===id&&!c.hidden).sort((a,b)=>a.order-b.order);
   const used={};TX.forEach(t=>used[t.cat]=(used[t.cat]||0)+1);
   return `<div class="card set"><b>Счета</b>${Object.values(ACCS).map(a=>`<button class="crow" data-editacc="${a.id}"><div class="ico" style="background:var(--blue)">${esc(a.cur)}</div><div class="grow"><div class="t">${esc(a.title)}</div><small>${TX.filter(t=>t.acc===a.id).length} операций</small></div><div class="amt">${fmt(balance(a.id),a.id)}</div></button>`).join('')}</div>
-  <div class="card set"><b>Регулярные платежи</b><div class="mut" style="font-size:12px;margin:4px 0">Перенесены из Wallet. Нажмите, чтобы внести платёж за сегодня.</div>${H.recurring.map(r=>`<button class="crow" data-rec="${r.id}"><div class="ico" style="background:${topOf(r.cat).color}">↻</div><div class="grow"><div class="t">${esc(r.title||catName(r.cat))}</div><small>${esc(catName(r.cat))} · ежемесячно · ${esc(ACCS[r.acc].title)}</small></div><div class="amt">${fmt(r.amount,r.acc)}</div></button>`).join('')}</div>
+  <div class="card set"><div class="hrow"><b>Регулярные платежи</b><button class="lnk" id="addRec">+ Добавить</button></div><div class="mut" style="font-size:12px;margin:4px 0">Нажмите на платёж, чтобы изменить сумму или внести его за сегодня.</div>${RECS.map(r=>`<button class="crow" data-rec="${r.id}"><div class="ico" style="background:${topOf(r.cat).color}">↻</div><div class="grow"><div class="t">${esc(r.title||catName(r.cat))}</div><small>${esc(catName(r.cat))} · ежемесячно · ${esc((ACCS[r.acc]||{}).title||'')}</small></div><div class="amt">${fmt(r.amount,r.acc)}</div></button>`).join('')||'<div class="empty">Нет регулярных платежей</div>'}</div>
   <div class="card set tree"><div class="hrow"><b>Категории</b><button class="lnk" id="addCat">+ Добавить</button></div>
   ${['Расходы','Доходы'].map((nm,ti)=>`<div class="subl">${nm}</div>`+tops.filter(c=>c.type===ti).map(c=>`<button class="crow" data-editcat="${c.id}"><div class="ico" style="background:${c.color}">${esc((c.title||'?')[0])}</div><div class="grow"><div class="t">${esc(c.title)}</div></div><span class="pill">${used[c.id]||0}</span></button>`+kids(c.id).map(k=>`<button class="crow sub" data-editcat="${k.id}"><div class="grow"><div class="t">${esc(k.title)}</div></div><span class="pill">${used[k.id]||0}</span></button>`).join('')).join('')).join('')}</div>
   <div class="card"><b>Резервная копия</b><div class="mut" style="font-size:13px;margin:4px 0 0">Новые записи хранятся только на этом устройстве. Сохраняйте копию раз в неделю (например, в «Файлы» или iCloud) — при смене телефона просто восстановите её.${ls.get('w.lastBackup','')?' Последняя копия: '+ls.get('w.lastBackup',''):' Копий ещё не было.'}</div><div class="row2"><button class="btn" id="bk">Сохранить копию</button><label class="btn sec" style="text-align:center">Восстановить<input type="file" id="rs" accept=".json" hidden></label></div></div>
   <div class="card"><b>Экспорт</b><div class="mut" style="font-size:13px;margin:4px 0 0">Все операции обоих счетов в CSV для Excel.</div><button class="btn sec" id="csv">Скачать CSV</button></div>
   <div class="card"><b>Выход</b><div class="mut" style="font-size:13px;margin:4px 0">Забыть код доступа на этом устройстве (записи останутся).</div><button class="btn sec" id="lockNow">Заблокировать</button></div>
-  <div class="card mut" style="font-size:12px">История: ${H.tx.length} операций из бэкапа Wallet (март 2011 — ноябрь 2026). Новые и изменённые операции: ${[...docs.keys()].filter(k=>k.startsWith('t-')||k.startsWith('o-')).length}.</div>`;
+  <div class="card mut" style="font-size:12px">История: ${H.tx.length} операций из бэкапа Wallet (март 2011 — ноябрь 2026). Новые и изменённые операции: ${[...docs.keys()].filter(k=>k.startsWith('t-')||k.startsWith('o-')).length}. Версия 1.1.</div>`;
 }
 
 // ---------- render ----------
@@ -304,7 +307,8 @@ $('#main').addEventListener('click',e=>{
   if(e.target.closest('#clrCat')){S.fCat=null;render();return}
   if(b=e.target.closest('[data-tx]')){openTx(TX.find(t=>t.id===b.dataset.tx));return}
   if(b=e.target.closest('[data-top]')){openCatSheet(+b.dataset.top);return}
-  if(b=e.target.closest('[data-rec]')){const r=H.recurring.find(x=>x.id==b.dataset.rec);openTx(null,{acc:r.acc,cat:r.cat,amount:r.amount,note:r.title});return}
+  if(b=e.target.closest('[data-rec]')){editRec(+b.dataset.rec);return}
+  if(e.target.closest('#addRec')){editRec(null);return}
   if(b=e.target.closest('[data-editacc]')){editAcc(+b.dataset.editacc);return}
   if(b=e.target.closest('[data-editcat]')){editCat(+b.dataset.editcat);return}
   if(e.target.closest('#addCat')){editCat(null);return}
@@ -379,6 +383,27 @@ function openTx(t,preset){
     if(isNew&&!f.amount) setTimeout(()=>{const a=$('#fAmt');a&&a.focus()},60);
   }
   draw();
+}
+function editRec(id){
+  const r=id!=null?RECS.find(x=>x.id===id):{title:'',amount:'',acc:S.acc,cat:null};
+  const opts=type=>{const tops=Object.values(CATS).filter(c=>c.type===type&&!c.parent&&!c.hidden).sort((a,b)=>a.order-b.order);
+    return tops.map(t=>`<option value="${t.id}" ${r.cat===t.id?'selected':''}>${esc(t.title)}</option>`+Object.values(CATS).filter(c=>c.parent===t.id&&!c.hidden).sort((a,b)=>a.order-b.order).map(c=>`<option value="${c.id}" ${r.cat===c.id?'selected':''}>  ${esc(t.title)} › ${esc(c.title)}</option>`).join('')).join('')};
+  sheet(`<div class="sh"><b>${id!=null?'Регулярный платёж':'Новый регулярный платёж'}</b><button class="x">×</button></div>
+  <div class="bigAmt"><input id="rA" inputmode="decimal" placeholder="0" value="${r.amount}"><span id="rCur">${esc((ACCS[r.acc]||{}).cur||'')}</span></div>
+  <div class="f"><label>Название</label><input id="rT" placeholder="например, Аренда" value="${esc(r.title||'')}"></div>
+  <div class="f"><label>Категория</label><select id="rC"><option value="">— выберите —</option><optgroup label="Расходы">${opts(0)}</optgroup><optgroup label="Доходы">${opts(1)}</optgroup></select></div>
+  <div class="f"><label>Счёт</label><select id="rAc">${Object.values(ACCS).map(a=>`<option value="${a.id}" ${a.id===r.acc?'selected':''}>${esc(a.title)} (${esc(a.cur)})</option>`).join('')}</select></div>
+  <div class="mut" style="font-size:12px;margin-top:8px">Новая сумма действует для следующих внесений. Уже внесённые операции не меняются.</div>
+  <div class="row2"><button class="btn sec" id="rS">Сохранить</button><button class="btn" id="rP">Внести сегодня</button></div>
+  ${id!=null?'<button class="btn ghost" id="rD">Удалить платёж</button>':''}`);
+  $('#rAc').onchange=()=>{$('#rCur').textContent=ACCS[+$('#rAc').value].cur};
+  const read=()=>{const amt=parseFloat($('#rA').value.replace(/\s/g,'').replace(',','.'));const cat=$('#rC').value?+$('#rC').value:null;
+    if(!(amt>0)){toast('Введите сумму');return null}if(cat==null){toast('Выберите категорию');return null}
+    return{title:$('#rT').value.trim(),amount:Math.round(amt*100)/100,acc:+$('#rAc').value,cat}};
+  const save=async()=>{const v=read();if(!v)return null;const rid=id!=null?id:Math.max(100,...RECS.map(x=>x.id))+1;await put('r-'+rid,v);return v};
+  $('#rS').onclick=async()=>{if(await save()){close();toast('Сохранено');render()}};
+  $('#rP').onclick=async()=>{const v=await save();if(!v)return;close();render();openTx(null,{acc:v.acc,cat:v.cat,amount:v.amount,note:v.title})};
+  const d=$('#rD');if(d)d.onclick=async()=>{if(d.dataset.c!=='1'){d.dataset.c='1';d.textContent='Нажмите ещё раз, чтобы удалить';return}await put('r-'+id,{deleted:true});close();toast('Удалено');render()};
 }
 function editAcc(id){const a=ACCS[id];sheet(`<div class="sh"><b>Счёт</b><button class="x">×</button></div><div class="f"><label>Название</label><input id="aT" value="${esc(a.title)}"></div><div class="f"><label>Валюта</label><input id="aC" value="${esc(a.cur)}"></div><div class="f"><label>Корректировка</label><input id="aI" inputmode="decimal" value="${a.initial||0}"></div><div class="mut" style="font-size:12px;margin-top:6px">Корректировка прибавляется к балансу, если остаток в приложении не совпадает с реальным.</div><button class="btn" id="aS">Сохранить</button>`);
   $('#aS').onclick=async()=>{const st=JSON.parse(JSON.stringify(docs.get('settings')||{accounts:{}}));st.accounts=st.accounts||{};st.accounts[id]={title:$('#aT').value.trim()||a.title,cur:$('#aC').value.trim()||a.cur,initial:parseFloat($('#aI').value.replace(',','.'))||0};await put('settings',st);close();render()}}
